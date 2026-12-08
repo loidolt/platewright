@@ -179,4 +179,23 @@
   // A toast an htmx action added (e.g. a label printed) goes away like the others.
   document.addEventListener("htmx:oobAfterSwap", toasts);
   document.addEventListener("htmx:afterSettle", toasts);
+
+  // Request page: a running total under the catalog, so the sum is clear before sending.
+  function updateTotal(form) {
+    var out = form.querySelector("[data-total-text]");
+    if (!out) return;
+    var n = 0;
+    form.querySelectorAll("input[data-qty]").forEach(function (i) {
+      var v = parseInt(i.value, 10);
+      if (v > 0) n += v;
+    });
+    out.hidden = n === 0;
+    out.textContent = n + " " + (n === 1 ? out.dataset.one : out.dataset.many) + " in total";
+  }
+  document.addEventListener("input", function (e) {
+    var form = e.target.closest && e.target.closest("form[data-total]");
+    if (form) updateTotal(form);
+  });
+  document.querySelectorAll("form[data-total]").forEach(updateTotal);
+
 })();

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, model_name, field, request_status %}
+{% block title %}Request #{{ q.id }} · Platewright{% endblock %}
+{% block content %}
+{% call page_head("Request #" ~ q.id, "clipboard-list", "From " ~ q.requester_name ~ (" · " ~ q.requester_org if q.requester_org else "") ~ " · " ~ q.requester_email ~ " · sent " ~ (q.created_at | fmt_date), back=("/requests", "Requests")) %}
+  {% if q.demand_slug %}<a class="btn" href="/demand/{{ q.demand_slug }}">{{ icon("clipboard-list") }} Open Demand</a>{% endif %}
+{% endcall %}
+
+<div class="cols">
+  <div class="stack-lg">
+    <section class="card stack">
+      <div class="card-head"><h2 class="card-title">Asked for</h2>{{ request_status(prog) }}</div>
+      <p class="secondary">Needed by <strong>{{ q.due | fmt_date }}</strong>{% if q.decided_at %} · answered {{ q.decided_at | fmt_when }}{% if q.decided_by %} by {{ q.decided_by }}{% endif %}{% endif %}</p>
+      <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Model</th><th class="num">Asked</th>{% if agreed %}<th class="num">Agreed</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for slug, n in asked.items() %}
+          <tr><td>{{ model_name(slug, models) }}</td><td class="num">{{ n }}</td>{% if agreed %}<td class="num">{{ agreed.get(slug, 0) }}</td>{% endif %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% if q.notes %}<blockquote class="reply">{{ q.notes }}</blockquote>{% endif %}
+      {% if q.reply %}<p class="small secondary">Your reply: {{ q.reply }}</p>{% endif %}
+    </section>
+  </div>
+
+  {% if q.status == "requested" and role == "admin" %}
+  <div class="stack-lg">
+    <form method="post" action="/requests/{{ q.id }}/accept" class="card stack">
+      <h2 class="card-title">{{ icon("check") }} Accept</h2>
+      <p class="help">Becomes an order on Demand. Change a quantity to make more or fewer; 0 leaves it out. They get an email with what you agreed to.</p>
+      <div class="form-grid">
+        {% for slug, n in asked.items() %}
+        {% call field(models[slug].name if slug in models else slug) %}<input type="number" name="qty_{{ slug }}" min="0" value="{{ n }}" inputmode="numeric">{% endcall %}
+        {% endfor %}
+        {% call field("Needed by") %}<input type="date" name="due" value="{{ q.due }}" required>{% endcall %}
+        {% call field("Name on Demand", cls="full") %}<input type="text" name="name" value="{{ default_name }}" maxlength="120" required>{% endcall %}
+        {% call field("Message to them", opt=true, cls="full") %}<textarea name="reply" rows="2" maxlength="1000" placeholder="e.g. We'll bring them on Sunday."></textarea>{% endcall %}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{ icon("check") }} Accept Request</button></div>
+    </form>
+
+    <form method="post" action="/requests/{{ q.id }}/decline" class="card stack">
+      <h2 class="card-title">{{ icon("circle-x") }} Decline</h2>
+      {% call field("Why", help="They see this in the email and on the request page.") %}<textarea name="reply" rows="2" maxlength="1000" required></textarea>{% endcall %}
+      <div class="form-actions"><button class="btn btn-danger" type="submit">{{ icon("circle-x") }} Decline Request</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

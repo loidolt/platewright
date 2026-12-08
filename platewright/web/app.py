@@ -36,12 +36,13 @@ from platewright.config import Settings as AppConfig
 from platewright.core.mix import ANY, UNLINKED
 from platewright.core.palette import norm_hex
 from platewright.core.plan import demand_plan, fail_rate, filament, month_status, shelf
+from platewright.mailer import Mailer
 from platewright.messages import Messenger
 from platewright.plates import PlateFiles
 from platewright.store.db import Store
 from platewright.web.context import Ctx, LoginRequired, can, safe_next
 from platewright.web.icons import icon
-from platewright.web.routes import admin, demand, hooks, labels, models, plates, production, slots
+from platewright.web.routes import admin, demand, hooks, labels, models, plates, production, requests, slots
 from platewright.web.session import Sessions
 
 logger = logging.getLogger(__name__)
@@ -138,13 +139,17 @@ def create_app(app_config: AppConfig | None = None, transport: httpx.AsyncBaseTr
 
     def badge_count() -> int:
         today = dt.date.today()
-        return len(store.to_review(today=today)) + sum(p.at_risk for p in demand_risk(today))
+        return (len(store.to_review(today=today)) + sum(p.at_risk for p in demand_risk(today))
+                + requests.waiting_count(store))
 
     badge = BadgeReporter(bambuddy, badge_count)
     messenger = Messenger(bambuddy, store, cfg.public_url)
+    mailer = Mailer(cfg)
+
+    after_steps: list = [badge.report, messenger.tick]  # the request routes add the suggestion step
 
     async def after_sync() -> None:
-        for step in (badge.report, messenger.tick):  # one failing must not skip the other
+        for step in after_steps:  # one failing must not skip the others
             try:
                 await step()
             except Exception:
@@ -172,6 +177,7 @@ def create_app(app_config: AppConfig | None = None, transport: httpx.AsyncBaseTr
     app.state.badge = badge
     app.state.sync = sync
     app.state.ctx = ctx
+    app.state.mailer = mailer
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
     csp = (
@@ -223,6 +229,9 @@ def create_app(app_config: AppConfig | None = None, transport: httpx.AsyncBaseTr
         if request.headers.get("HX-Request"):
             return page(request, "_error.html", exc.status_code, message=message)
         title = "Not found" if exc.status_code == 404 else "Can't do that"
+        if request.url.path == "/request" or request.url.path.startswith("/request/"):
+            # The request portal: no operator sign-in, no operator pages.
+            return page(request, "portal_message.html", exc.status_code, user=None, title=title, message=message)
         return page(request, "message.html", exc.status_code, title=title, message=message, back=True)
 
     # -- Today ------------------------------------------------------------------------------
@@ -287,6 +296,7 @@ def create_app(app_config: AppConfig | None = None, transport: httpx.AsyncBaseTr
     labels.register(app, ctx)
     slots.register(app, ctx)
     hooks.register(app, ctx)
+    after_steps.append(requests.register(app, ctx, mailer))
 
     # -- sign in with Bambuddy ------------------------------------------------------------
 

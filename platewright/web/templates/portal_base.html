@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{# The request page: for outside requesters, who have no Bambuddy account. No operator navigation. #}
+{% block title %}{{ settings.portal_title }}{% endblock %}
+{% block content %}
+<header class="portal-bar">
+  <a class="portal-home" href="/request">{{ icon("clipboard-list") }} <span>{{ settings.portal_title }}</span></a>
+  {% if requester %}
+  <form method="post" action="/request/sign-out" class="row">
+    <span class="small secondary">{{ requester.name }}</span>
+    <button class="btn btn-ghost btn-sm" type="submit">{{ icon("log-out") }} Sign Out</button>
+  </form>
+  {% endif %}
+</header>
+{% block portal %}{% endblock %}
+{% if settings.portal_contact %}<p class="portal-foot small secondary">Questions? {{ settings.portal_contact }}</p>{% endif %}
+{% endblock %}

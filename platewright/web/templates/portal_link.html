@@ -1,0 +1,9 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import empty %}
+{% block portal %}
+<section class="card narrow">
+  {% call empty("user", "Welcome, " ~ person, "Press the button to finish signing in. You'll stay signed in on this device.") %}
+  <form method="post" action="/request/link/{{ token }}"><button class="btn btn-primary" type="submit">{{ icon("check") }} Sign In</button></form>
+  {% endcall %}
+</section>
+{% endblock %}

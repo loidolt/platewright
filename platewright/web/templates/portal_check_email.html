@@ -1,0 +1,9 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import empty %}
+{% block portal %}
+<section class="card narrow">
+  {% call empty("send", "Check your email", "If " ~ email ~ " is on our list, we just sent it a sign-in link. Open it within " ~ minutes ~ " minutes, on the device you want to use. Nothing after a few minutes? Look in your spam or junk folder.") %}
+  <div class="actions"><a class="btn" href="/request">{{ icon("arrow-left") }} Try Another Address</a></div>
+  {% endcall %}
+</section>
+{% endblock %}

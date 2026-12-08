@@ -1,0 +1,44 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import page_head, model_name, request_status, request_summary %}
+{% block portal %}
+{% call page_head(request_summary(agreed or asked, models), "", "Needed by " ~ (q.due | fmt_date) ~ " · sent " ~ (q.created_at | fmt_date), back=("/request", "Your requests")) %}{% endcall %}
+
+<section class="card stack">
+  <div class="card-head"><h2 class="card-title">Where it stands</h2>{{ request_status(prog) }}</div>
+  {% if prog.total %}<progress value="{{ prog.ready }}" max="{{ prog.total }}"></progress>{% endif %}
+  <p class="lead">
+  {%- if prog.stage == "waiting" %}We'll look at it soon and email you.
+  {%- elif prog.stage == "declined" %}We can't do this one.
+  {%- elif prog.stage == "cancelled" %}You cancelled this request.
+  {%- elif prog.stage == "printing" %}We're making them: {{ prog.ready }} of {{ prog.total }} done so far.
+  {%- elif prog.stage == "ready" %}All {{ prog.total }} are made and set aside for you.
+  {%- elif prog.stage == "delivered" %}Handed over. Thank you!
+  {%- else %}We said yes, and will start soon.{% endif %}</p>
+  {% if q.reply %}<div class="stack-sm"><span class="small secondary">Message from us</span><blockquote class="reply">{{ q.reply }}</blockquote></div>{% endif %}
+</section>
+
+<section class="card mt">
+  <h2 class="card-title">What you asked for</h2>
+  <div class="table-wrap mt">
+  <table class="table">
+    <thead><tr><th></th><th class="num">You asked</th>{% if agreed %}<th class="num">We'll make</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for slug, n in asked.items() %}
+      <tr><td>{{ model_name(slug, models) }}</td><td class="num">{{ n }}</td>{% if agreed %}<td class="num">{{ agreed.get(slug, 0) }}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if q.notes %}<p class="small secondary mt">Your note: {{ q.notes }}</p>{% endif %}
+</section>
+
+{% if q.status == "requested" %}
+<details class="fold mt">
+  <summary class="btn btn-ghost btn-sm">{{ icon("x") }} Cancel this request…</summary>
+  <form method="post" action="/request/{{ q.id }}/cancel" class="card stack mt">
+    <p>Cancel it? You can always send a new one.</p>
+    <div class="form-actions"><button class="btn btn-danger" type="submit">Yes, Cancel It</button></div>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

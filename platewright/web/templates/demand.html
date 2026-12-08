@@ -3,8 +3,21 @@
 {% block title %}Demand · Platewright{% endblock %}
 {% block content %}
 {% call page_head("Demand", "clipboard-list", "Orders, events and restock targets. " ~ (settings.unit() | capitalize) ~ " on hand go to the earliest first.") %}
+  {% if has_requests %}<a class="btn" href="/requests">{{ icon("send") }} Requests</a>{% endif %}
   {% if role == "admin" %}<a class="btn btn-primary" href="/demand/new">{{ icon("plus") }} Add Demand</a>{% endif %}
 {% endcall %}
+
+{% if waiting or waiting_suggestions %}
+<section class="card mb">
+  <div class="card-head"><h2 class="card-title">{{ icon("send") }} Waiting for your reply</h2><a class="small" href="/requests">All requests</a></div>
+  <ul class="list">{% for q in waiting %}<li><a class="item item-link" href="/requests/{{ q.id }}">
+    <span class="item-title">#{{ q.id }} · {{ q.requester_org or q.requester_name }}</span>
+    <span class="help">{{ q.total }} {{ settings.unit(q.total) }} by {{ q.due | fmt_date }}</span></a></li>{% endfor %}
+    {% for sg in waiting_suggestions %}<li><a class="item item-link" href="/suggestions/{{ sg.id }}">
+    <span class="item-title">Suggestion · {{ sg.title or sg.mw_title or sg.url }} · {{ sg.requester_org or sg.requester_name }}</span>
+    <span class="help">{% if sg.qty %}{{ sg.qty }} {{ settings.unit(sg.qty) }} by {{ sg.due | fmt_date }}{% else %}model only{% endif %}</span></a></li>{% endfor %}</ul>
+</section>
+{% endif %}
 
 {% if not plan %}
 <section class="card">

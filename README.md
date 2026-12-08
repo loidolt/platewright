@@ -77,6 +77,28 @@ unrelated domain the cookie is third-party, and Safari and Firefox drop it.
 Server-side calls (the sign-in token exchange, the sync and the badge) can go to Bambuddy over the LAN
 (`PLATEWRIGHT_BAMBUDDY_API_URL`).
 
+## Request page
+
+People without a Bambuddy account (customers, a school, a club) can ask for parts at
+`<public URL>/request`. Add them under Settings › Requesters; they sign in with a one-time link
+sent by email, pick from the catalog (models that passed a test print, may be handed out and are
+on an active plate), give quantities and a date, and follow progress. Each request waits for an
+admin, who accepts it (it becomes an order on Demand, quantities may be changed) or declines it
+with a reason; the requester gets an email either way. Needs the `PLATEWRIGHT_SMTP_*` settings.
+
+Requesters can also **suggest a model** that isn't in the catalog: a link to its page on
+MakerWorld, Printables or Thingiverse, and optionally how many by when. A MakerWorld link is
+looked up through Bambuddy (title, designer, license). An admin adds it as a new model (not
+test-printed yet), links a model already there, or declines. Once the model is in the catalog,
+the suggestion turns into a normal request if it asked for a quantity, or the requester is told
+it can be requested now. The check runs after every sync pass.
+The request page is not framed by Bambuddy, and a requester's sign-in opens no other page.
+
+Under Settings › Requesters, **What Requesters See** sets the page name (shown at the top and at
+the start of every email subject, and used as the email sender name), a short welcome text, and who
+to contact with questions (shown under every page and email). Requesters see the amounts you
+agreed to, not the amounts they asked for, once a request is accepted.
+
 ## Label printer
 
 Platewright turns each label into Brother raster commands and sends them from the server (the
@@ -136,6 +158,7 @@ happens without a prompt.
 | `PLATEWRIGHT_SYNC_INTERVAL` | `300` | Seconds between syncs; the badge is reported after each. Bambuddy hides a badge older than 10 minutes. |
 | `PLATEWRIGHT_DATA_DIR` | `/data` | Holds `platewright.db` (SQLite) and `plates/`, the locked files. Back up both. |
 | `PLATEWRIGHT_WEBHOOK_SECRET` | | Bearer secret the Bambuddy webhook provider sends; empty = no webhook. |
+| `PLATEWRIGHT_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | port `465` | Outgoing mail for the request page's sign-in links and replies. Port 465 is TLS; any other port uses STARTTLS when offered. No host = the request page is closed (with `PLATEWRIGHT_DEV=1`, mail goes to the log). |
 | `PLATEWRIGHT_SEED_FILE` | | Settings JSON (wording, target, printers, palette) for a new database; ignored once settings exist. |
 | `PLATEWRIGHT_COOKIE_SECURE` | `1` | `0` only for plain-http local development. |
 | `PLATEWRIGHT_DEV` | | `1`: throwaway session key and localhost URLs. |

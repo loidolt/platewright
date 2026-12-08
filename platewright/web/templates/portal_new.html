@@ -1,0 +1,42 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import page_head, empty, field, pill %}
+{% block portal %}
+{% call page_head("Ask for " ~ (settings.unit() | capitalize), "", "Type how many you'd like of each. Leave the rest empty.", back=("/request", "Your requests")) %}{% endcall %}
+
+{% if errors %}<div class="banner bad mb" role="alert">{{ icon("circle-x") }}<p>{{ errors | join(" ") }}</p></div>{% endif %}
+
+{% if not items %}
+<section class="card">
+  {% call empty("box", "Nothing to pick from yet", "There's nothing ready right now. Seen something you'd like us to make?") %}
+  <a class="btn btn-primary" href="/request/suggest">{{ icon("send") }} Suggest Something New</a>
+  {% endcall %}
+</section>
+{% else %}
+<form method="post" action="/request/new" class="stack-lg" data-total>
+  <div class="cards">
+  {% for c in items %}
+    <label class="card tile has-thumb catalog-item">
+      <div class="thumb">{% if c.file_id %}<img src="/request/thumb/{{ c.slug }}" alt="{{ c.name }}" loading="lazy">{% else %}{{ icon("box") }}{% endif %}</div>
+      <div class="tile-title"><span>{{ c.name }}</span></div>
+      {% if c.min_age is not none or c.small_parts %}<div class="pills">
+        {% if c.min_age is not none %}{{ pill("", "Ages " ~ c.min_age ~ "+") }}{% endif %}
+        {% if c.small_parts %}{{ pill("warn", "Small parts", "triangle-alert") }}{% endif %}
+      </div>{% endif %}
+      <span class="qty"><span class="label">How many</span>
+        <input type="number" name="qty_{{ c.slug }}" min="0" max="10000" step="1" inputmode="numeric" value="{{ form.get('qty_' ~ c.slug, '') }}" placeholder="0" data-qty></span>
+    </label>
+  {% endfor %}
+  </div>
+  {% if items | selectattr("small_parts") | list %}<p class="small secondary">{{ icon("triangle-alert") }} Small parts are a choking hazard: keep them away from children under 3.</p>{% endif %}
+  <section class="card stack">
+    <div class="form-grid">
+      {% call field("When do you need them?", help="Give us as much time as you can.") %}<input type="date" name="due" min="{{ min_due }}" value="{{ form.get('due', '') }}" required>{% endcall %}
+      {% call field("Anything we should know?", opt=true, cls="full", help="What they're for, where to drop them off, who to ask for.") %}<textarea name="notes" rows="3" maxlength="1000">{{ form.get('notes', '') }}</textarea>{% endcall %}
+    </div>
+    <p class="total" data-total-text data-one="{{ settings.unit(1) }}" data-many="{{ settings.unit() }}" aria-live="polite" hidden></p>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{ icon("send") }} Send Request</button></div>
+  </section>
+  <p class="small secondary">Don't see what you need? <a href="/request/suggest">Suggest something new</a>.</p>
+</form>
+{% endif %}
+{% endblock %}

@@ -21,6 +21,8 @@ from platewright.config import Settings
 SESSION_COOKIE = "platewright_session"
 AUTH_COOKIE = "platewright_auth"
 AUTH_MAX_AGE = 600  # the sign-in round trip; Bambuddy's code itself lives 60 s
+REQUESTER_COOKIE = "platewright_requester"
+REQUESTER_DAYS = 90
 
 
 class Sessions:
@@ -28,6 +30,7 @@ class Sessions:
         self.settings = settings
         self._session = URLSafeTimedSerializer(settings.session_key, salt="platewright.session")
         self._auth = URLSafeTimedSerializer(settings.session_key, salt="platewright.auth")
+        self._requester = URLSafeTimedSerializer(settings.session_key, salt="platewright.requester")
 
     def _set(self, response: Response, name: str, value: str, max_age: int, path: str = "/") -> None:
         response.set_cookie(
@@ -76,3 +79,25 @@ class Sessions:
 
     def end_auth(self, response: Response) -> None:
         response.delete_cookie(AUTH_COOKIE, path="/auth", secure=self.settings.cookie_secure, samesite="lax")
+
+    # Requester (request portal) ----------------------------------------------------------
+    # A separate cookie: a requester is never a Bambuddy user, and an operator signed in to
+    # Platewright is not a requester. The id is checked against the database on every request,
+    # so turning a requester off signs them out.
+
+    def requester_id(self, request: Request) -> int | None:
+        raw = request.cookies.get(REQUESTER_COOKIE)
+        if not raw:
+            return None
+        try:
+            data = self._requester.loads(raw, max_age=REQUESTER_DAYS * 86400)
+        except BadSignature:
+            return None
+        return data.get("rid") if isinstance(data, dict) and isinstance(data.get("rid"), int) else None
+
+    def requester_sign_in(self, response: Response, requester_id: int) -> None:
+        value = self._requester.dumps({"rid": requester_id, "at": int(time.time())})
+        self._set(response, REQUESTER_COOKIE, value, REQUESTER_DAYS * 86400)
+
+    def requester_sign_out(self, response: Response) -> None:
+        response.delete_cookie(REQUESTER_COOKIE, path="/", secure=self.settings.cookie_secure, samesite="lax")

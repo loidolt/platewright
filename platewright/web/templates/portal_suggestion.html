@@ -1,0 +1,36 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import page_head, request_status %}
+{% block portal %}
+{% call page_head(label, "", "Your suggestion · sent " ~ (s.created_at | fmt_date), back=("/request", "Your requests")) %}{% endcall %}
+
+<section class="card stack">
+  <div class="card-head"><h2 class="card-title">Where it stands</h2>{{ request_status(prog) }}</div>
+  <p class="lead">
+  {%- if s.status == "suggested" %}We'll look at it and email you.
+  {%- elif s.status == "declined" %}We can't make this one.
+  {%- elif s.status == "cancelled" %}You cancelled it.
+  {%- elif s.status == "requested" %}It's ready, and your {{ s.qty }} became <a href="/request/{{ s.request_id }}">a request</a>. We'll email you when we've looked at it.
+  {%- elif prog.stage == "ready" %}It's ready. <a href="/request/new">Ask for {{ settings.unit() }}</a> whenever you like.
+  {%- elif prog.label == "Test print failed" %}The test print didn't work out. We'll let you know if we can fix it.
+  {%- elif prog.label == "Getting ready" %}It passed our test print. We're getting it ready.
+  {%- else %}Thanks! We're test-printing it first.{% if s.qty %} Once it passes, your {{ s.qty }} become a request by themselves.{% endif %}{% endif %}</p>
+  {% if s.reply %}<div class="stack-sm"><span class="small secondary">Message from us</span><blockquote class="reply">{{ s.reply }}</blockquote></div>{% endif %}
+</section>
+
+<section class="card mt stack">
+  <h2 class="card-title">What you sent</h2>
+  <p class="break"><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.url }} {{ icon("external-link") }}</a></p>
+  {% if s.qty %}<p>{{ s.qty }} {{ settings.unit(s.qty) }}, needed by {{ s.due | fmt_date }}</p>{% endif %}
+  {% if s.description %}<p class="small secondary">{{ s.description }}</p>{% endif %}
+</section>
+
+{% if s.status == "suggested" %}
+<details class="fold mt">
+  <summary class="btn btn-ghost btn-sm">{{ icon("x") }} Cancel this suggestion…</summary>
+  <form method="post" action="/request/suggestions/{{ s.id }}/cancel" class="card stack mt">
+    <p>Cancel it? You can always suggest it again.</p>
+    <div class="form-actions"><button class="btn btn-danger" type="submit">Yes, Cancel It</button></div>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

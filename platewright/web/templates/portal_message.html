@@ -1,0 +1,9 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import empty %}
+{% block portal %}
+<section class="card narrow">
+  {% call empty("circle-alert", title, message) %}
+  <div class="actions"><a class="btn" href="/request">{{ icon("arrow-left") }} Back to Your Requests</a></div>
+  {% endcall %}
+</section>
+{% endblock %}

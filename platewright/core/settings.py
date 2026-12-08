@@ -26,6 +26,11 @@ DEFAULTS: dict = {
     "label_printer_protocol": "ipp",  # ipp (port 631) or raw (port 9100)
     "label_printer_model": "QL-810W",
     "label_size": "29x90",
+    # The request page, as outside requesters see it: its name (also the sender name of its
+    # emails), a few welcome lines, and who to ask (an email address, phone or name).
+    "portal_title": "Requests",
+    "portal_intro": "",
+    "portal_contact": "",
 }
 
 
@@ -48,6 +53,9 @@ class Settings:
     label_printer_protocol: str = "ipp"
     label_printer_model: str = "QL-810W"
     label_size: str = "29x90"
+    portal_title: str = "Requests"
+    portal_intro: str = ""
+    portal_contact: str = ""
 
     @classmethod
     def from_values(cls, values: dict) -> Settings:
@@ -70,6 +78,9 @@ class Settings:
             label_printer_protocol=str(v["label_printer_protocol"]).strip(),
             label_printer_model=str(v["label_printer_model"]).strip(),
             label_size=str(v["label_size"]).strip(),
+            portal_title=" ".join(str(v["portal_title"]).split())[:60] or "Requests",
+            portal_intro=str(v["portal_intro"]).strip()[:600],
+            portal_contact=" ".join(str(v["portal_contact"]).split())[:120],
         )
 
     @property
