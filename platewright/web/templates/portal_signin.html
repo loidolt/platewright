@@ -1,0 +1,19 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import field %}
+{% block portal %}
+<section class="card narrow stack">
+  <h1 class="card-title">{{ settings.portal_title }}</h1>
+  {% if settings.portal_intro %}<p class="intro">{{ settings.portal_intro }}</p>{% endif %}
+  {% if not mail_ready %}
+  <div class="banner warn">{{ icon("circle-alert") }}<p>This page isn't open yet.{% if settings.portal_contact %} Please ask {{ settings.portal_contact }}.{% endif %}</p></div>
+  {% else %}
+  {% if error %}<div class="banner bad" role="alert">{{ icon("circle-x") }}<p>{{ error }}</p></div>{% endif %}
+  <form method="post" action="/request/sign-in" class="stack">
+    {% call field("Your email address", help="We'll email you a link that signs you in. No password needed.") %}
+      <input type="email" name="email" value="{{ email or '' }}" autocomplete="email" inputmode="email" required autofocus>{% endcall %}
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{ icon("send") }} Email Me a Sign-In Link</button></div>
+  </form>
+  <p class="small secondary">Only people who were added can sign in.{% if settings.portal_contact %} Not added yet? Ask {{ settings.portal_contact }}.{% endif %}</p>
+  {% endif %}
+</section>
+{% endblock %}

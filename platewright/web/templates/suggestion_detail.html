@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, field, request_status %}
+{% block title %}Suggestion #{{ s.id }} · Platewright{% endblock %}
+{% block content %}
+{% call page_head(label, "send", "Suggestion #" ~ s.id ~ " from " ~ s.requester_name ~ (" · " ~ s.requester_org if s.requester_org else "") ~ " · " ~ s.requester_email ~ " · sent " ~ (s.created_at | fmt_date), back=("/requests", "Requests")) %}
+  {% if s.model_slug %}<a class="btn" href="/models/{{ s.model_slug }}">{{ icon("box") }} Open Model</a>{% endif %}
+  {% if s.request_id %}<a class="btn" href="/requests/{{ s.request_id }}">{{ icon("clipboard-list") }} Request #{{ s.request_id }}</a>{% endif %}
+{% endcall %}
+
+<div class="cols">
+  <div class="stack-lg">
+    <section class="card stack">
+      <div class="card-head"><h2 class="card-title">Suggested</h2>{{ request_status(prog) }}</div>
+      <p><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.url }} {{ icon("external-link") }}</a>
+        <span class="help">· {{ host }}</span></p>
+      {% if s.mw_title %}
+      <p class="small">MakerWorld: <strong>{{ s.mw_title }}</strong>{% if s.mw_designer %} by {{ s.mw_designer }}{% endif %}{% if s.mw_license %} · {{ s.mw_license }}{% endif %}.
+        <span class="secondary">Read the license on the model page before saying prints may be handed out.</span></p>
+      {% endif %}
+      <p class="secondary">{% if s.qty %}Wants <strong>{{ s.qty }} {{ settings.unit(s.qty) }}</strong> by <strong>{{ s.due | fmt_date }}</strong>; it becomes a request once the model is in the catalog.{% else %}Only suggesting; no quantity asked.{% endif %}</p>
+      {% if s.description %}<blockquote class="reply">{{ s.description }}</blockquote>{% endif %}
+      {% if s.model_slug %}<p class="small secondary">Linked to <a href="/models/{{ s.model_slug }}">{{ s.model_name }}</a>. It reaches the catalog once it has passed a test print, may be handed out, and is on an active plate.</p>{% endif %}
+      {% if s.reply %}<p class="small secondary">Your reply: {{ s.reply }}</p>{% endif %}
+    </section>
+  </div>
+
+  {% if role == "admin" and s.status in ("suggested", "added") %}
+  <div class="stack-lg">
+    {% if s.status == "suggested" %}
+    <form method="post" action="/suggestions/{{ s.id }}/add-model" class="card stack">
+      <h2 class="card-title">{{ icon("plus") }} Add as a New Model</h2>
+      <p class="help">Creates the model, not test-printed yet, with the link and what MakerWorld said. You check the license and test-print it as usual.</p>
+      <div class="form-grid">
+        {% call field("Name", cls="full") %}<input type="text" name="name" value="{{ s.mw_title or s.title }}" maxlength="80" required>{% endcall %}
+        {% call field("Designer", opt=true) %}<input type="text" name="designer" value="{{ s.mw_designer }}" maxlength="80">{% endcall %}
+        {% call field("License", opt=true) %}<input type="text" name="license" value="{{ s.mw_license }}" maxlength="200">{% endcall %}
+        {% call field("Message to them", opt=true, cls="full") %}<textarea name="reply" rows="2" maxlength="1000"></textarea>{% endcall %}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{ icon("plus") }} Add Model</button></div>
+    </form>
+
+    {% if models %}
+    <form method="post" action="/suggestions/{{ s.id }}/link" class="card stack">
+      <h2 class="card-title">{{ icon("box") }} Already Have It?</h2>
+      {% call field("Model") %}<select name="model">{% for m in models %}<option value="{{ m.slug }}">{{ m.name }}</option>{% endfor %}</select>{% endcall %}
+      {% call field("Message to them", opt=true) %}<textarea name="reply" rows="2" maxlength="1000"></textarea>{% endcall %}
+      <div class="form-actions"><button class="btn" type="submit">{{ icon("check") }} Link to This Model</button></div>
+    </form>
+    {% endif %}
+    {% endif %}
+
+    <form method="post" action="/suggestions/{{ s.id }}/decline" class="card stack">
+      <h2 class="card-title">{{ icon("circle-x") }} Decline</h2>
+      {% if s.status == "added" %}<p class="help">For example when the test print failed and it can't be fixed.</p>{% endif %}
+      {% call field("Why", help="They see this in the email and on their page.") %}<textarea name="reply" rows="2" maxlength="1000" required></textarea>{% endcall %}
+      <div class="form-actions"><button class="btn btn-danger" type="submit">{{ icon("circle-x") }} Decline Suggestion</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

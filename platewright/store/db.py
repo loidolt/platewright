@@ -16,7 +16,7 @@ from platewright.core.plates import Model, PlateCheck
 from platewright.core.runs import SyncedRun, VersionRef
 from platewright.core.settings import Settings
 
-MIGRATIONS = ["schema_001.sql"]
+MIGRATIONS = ["schema_001.sql", "schema_002.sql", "schema_003.sql"]
 
 
 def now() -> str:
@@ -557,3 +557,203 @@ class Store:
     def set_demand_project(self, slug: str, project_id: int | None) -> None:
         self.q("UPDATE demands SET bambuddy_project_id = ? WHERE slug = ?", project_id, slug)
 
+
+    # -- request portal (schema 2) ----------------------------------------------------------
+
+    def requesters(self) -> list[sqlite3.Row]:
+        return self.q("SELECT r.*, (SELECT count(*) FROM requests q WHERE q.requester_id = r.id) AS requests "
+                      "FROM requesters r ORDER BY r.active DESC, lower(r.name)")
+
+    def requester(self, requester_id: int) -> sqlite3.Row | None:
+        return self.one("SELECT * FROM requesters WHERE id = ?", requester_id)
+
+    def requester_by_email(self, email: str) -> sqlite3.Row | None:
+        return self.one("SELECT * FROM requesters WHERE email = ?", email.strip().lower())
+
+    def add_requester(self, email: str, name: str, org: str = "", by: str = "") -> int:
+        """Raises sqlite3.IntegrityError when the address is already on the list."""
+        with self.tx() as db:
+            return db.execute("INSERT INTO requesters (email, name, org, created_at, created_by) VALUES (?, ?, ?, ?, ?)",
+                              (email.strip().lower(), name.strip(), org.strip(), now(), by)).lastrowid
+
+    def update_requester(self, requester_id: int, *, name: str, org: str, active: bool) -> None:
+        with self.tx() as db:
+            db.execute("UPDATE requesters SET name = ?, org = ?, active = ? WHERE id = ?",
+                       (name.strip(), org.strip(), int(active), requester_id))
+            if not active:  # links already sent stop working too
+                db.execute("DELETE FROM signin_tokens WHERE requester_id = ? AND used_at IS NULL", (requester_id,))
+
+    def add_signin_token(self, requester_id: int, token_hash: str, expires_at: str) -> None:
+        with self.tx() as db:
+            db.execute("DELETE FROM signin_tokens WHERE expires_at < ?", (now(),))
+            db.execute("INSERT INTO signin_tokens (token_hash, requester_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                       (token_hash, requester_id, now(), expires_at))
+
+    def signin_tokens_since(self, requester_id: int, since: str) -> int:
+        return self.one("SELECT count(*) AS n FROM signin_tokens WHERE requester_id = ? AND created_at >= ?",
+                        requester_id, since)["n"]
+
+    def signin_token(self, token_hash: str) -> sqlite3.Row | None:
+        """The requester a token is for, while it is unused, unexpired and the requester active."""
+        return self.one("SELECT r.* FROM signin_tokens t JOIN requesters r ON r.id = t.requester_id "
+                        "WHERE t.token_hash = ? AND t.used_at IS NULL AND t.expires_at > ? AND r.active = 1",
+                        token_hash, now())
+
+    def use_signin_token(self, token_hash: str) -> int | None:
+        """Uses the token up; the requester's id, or None if it wasn't valid any more."""
+        with self.tx() as db:
+            row = db.execute("SELECT r.id FROM signin_tokens t JOIN requesters r ON r.id = t.requester_id "
+                             "WHERE t.token_hash = ? AND t.used_at IS NULL AND t.expires_at > ? AND r.active = 1",
+                             (token_hash, now())).fetchone()
+            if row is None:
+                return None
+            db.execute("UPDATE signin_tokens SET used_at = ? WHERE token_hash = ?", (now(), token_hash))
+            db.execute("UPDATE requesters SET last_signin_at = ? WHERE id = ?", (now(), row["id"]))
+            return row["id"]
+
+    _REQUEST_SELECT = ("SELECT q.*, r.name AS requester_name, r.org AS requester_org, r.email AS requester_email, "
+                       "d.slug AS demand_slug, d.status AS demand_status, "
+                       "(SELECT coalesce(sum(i.qty), 0) FROM request_items i WHERE i.request_id = q.id) AS total "
+                       "FROM requests q JOIN requesters r ON r.id = q.requester_id "
+                       "LEFT JOIN demands d ON d.id = q.demand_id ")
+
+    def requests(self, *, status: str | None = None, requester_id: int | None = None) -> list[sqlite3.Row]:
+        where, args = [], []
+        if status:
+            where.append("q.status = ?")
+            args.append(status)
+        if requester_id is not None:
+            where.append("q.requester_id = ?")
+            args.append(requester_id)
+        sql = self._REQUEST_SELECT + (f"WHERE {' AND '.join(where)} " if where else "")
+        return self.q(sql + "ORDER BY q.status != 'requested', q.created_at DESC, q.id DESC", *args)
+
+    def request(self, request_id: int) -> sqlite3.Row | None:
+        return self.one(self._REQUEST_SELECT + "WHERE q.id = ?", request_id)
+
+    def request_items(self, request_id: int) -> dict[str, int]:
+        return {r["slug"]: r["qty"] for r in self.q(
+            "SELECT m.slug, i.qty FROM request_items i JOIN models m ON m.id = i.model_id "
+            "WHERE i.request_id = ? ORDER BY lower(m.name)", request_id)}
+
+    def add_request(self, requester_id: int, *, due: str, notes: str, items: dict[str, int]) -> int:
+        model_ids = {r["slug"]: r["id"] for r in self.q("SELECT id, slug FROM models")}
+        with self.tx() as db:
+            rid = db.execute("INSERT INTO requests (requester_id, due, notes, created_at) VALUES (?, ?, ?, ?)",
+                             (requester_id, due, notes, now())).lastrowid
+            for slug, n in items.items():
+                if n > 0:
+                    db.execute("INSERT INTO request_items (request_id, model_id, qty) VALUES (?, ?, ?)",
+                               (rid, model_ids[slug], n))
+            return rid
+
+    def cancel_request(self, request_id: int, requester_id: int) -> bool:
+        """Only the requester's own request, and only while it waits for a reply."""
+        with self.tx() as db:
+            return db.execute("UPDATE requests SET status = 'cancelled', decided_at = ? "
+                              "WHERE id = ? AND requester_id = ? AND status = 'requested'",
+                              (now(), request_id, requester_id)).rowcount == 1
+
+    def decline_request(self, request_id: int, reply: str, by: str) -> bool:
+        with self.tx() as db:
+            return db.execute("UPDATE requests SET status = 'declined', reply = ?, decided_at = ?, decided_by = ? "
+                              "WHERE id = ? AND status = 'requested'", (reply, now(), by, request_id)).rowcount == 1
+
+    def accept_request(self, request_id: int, *, slug: str, name: str, due: str, items: dict[str, int],
+                       reply: str, by: str) -> bool:
+        """Turns a waiting request into a demand of kind order, in one go. The items are what the
+        operator agreed to, which may differ from what was asked."""
+        model_ids = {r["slug"]: r["id"] for r in self.q("SELECT id, slug FROM models")}
+        with self.tx() as db:
+            q = db.execute("SELECT r.email FROM requests q JOIN requesters r ON r.id = q.requester_id "
+                           "WHERE q.id = ? AND q.status = 'requested'", (request_id,)).fetchone()
+            if q is None:
+                return False
+            did = db.execute("INSERT INTO demands (slug, kind, name, due, target, notes, created_at, created_by) "
+                             "VALUES (?, 'order', ?, ?, 0, ?, ?, ?)",
+                             (slug, name, due, f"Request #{request_id} from {q['email']}", now(), by)).lastrowid
+            for s, n in items.items():  # request_items keep what was asked; the demand what was agreed
+                if n > 0:
+                    db.execute("INSERT INTO demand_needs (demand_id, model_id, qty) VALUES (?, ?, ?)",
+                               (did, model_ids[s], n))
+            db.execute("UPDATE requests SET status = 'accepted', reply = ?, demand_id = ?, due = ?, decided_at = ?, "
+                       "decided_by = ? WHERE id = ?", (reply, did, due, now(), by, request_id))
+            return True
+
+    # -- model suggestions (schema 3) -------------------------------------------------------
+
+    _SUGGESTION_SELECT = ("SELECT s.*, r.name AS requester_name, r.org AS requester_org, r.email AS requester_email, "
+                          "m.slug AS model_slug, m.name AS model_name, m.status AS model_status "
+                          "FROM suggestions s JOIN requesters r ON r.id = s.requester_id "
+                          "LEFT JOIN models m ON m.id = s.model_id ")
+
+    def suggestions(self, *, status: str | None = None, requester_id: int | None = None) -> list[sqlite3.Row]:
+        where, args = [], []
+        if status:
+            where.append("s.status = ?")
+            args.append(status)
+        if requester_id is not None:
+            where.append("s.requester_id = ?")
+            args.append(requester_id)
+        sql = self._SUGGESTION_SELECT + (f"WHERE {' AND '.join(where)} " if where else "")
+        return self.q(sql + "ORDER BY s.status != 'suggested', s.created_at DESC, s.id DESC", *args)
+
+    def suggestion(self, suggestion_id: int) -> sqlite3.Row | None:
+        return self.one(self._SUGGESTION_SELECT + "WHERE s.id = ?", suggestion_id)
+
+    def open_suggestions(self, requester_id: int) -> int:
+        return self.one("SELECT count(*) AS n FROM suggestions WHERE requester_id = ? AND status IN ('suggested', 'added')",
+                        requester_id)["n"]
+
+    def add_suggestion(self, requester_id: int, *, url: str, title: str, description: str, qty: int,
+                       due: str | None, mw: dict | None = None) -> int:
+        mw = mw or {}
+        with self.tx() as db:
+            return db.execute(
+                "INSERT INTO suggestions (requester_id, url, title, description, qty, due, mw_title, mw_designer, "
+                "mw_license, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (requester_id, url, title, description, qty, due, mw.get("title", ""), mw.get("designer", ""),
+                 mw.get("license", ""), now())).lastrowid
+
+    def cancel_suggestion(self, suggestion_id: int, requester_id: int) -> bool:
+        with self.tx() as db:
+            return db.execute("UPDATE suggestions SET status = 'cancelled', decided_at = ? "
+                              "WHERE id = ? AND requester_id = ? AND status = 'suggested'",
+                              (now(), suggestion_id, requester_id)).rowcount == 1
+
+    def decline_suggestion(self, suggestion_id: int, reply: str, by: str) -> bool:
+        """A waiting suggestion, or one whose model was added but won't make it (failed test)."""
+        with self.tx() as db:
+            return db.execute("UPDATE suggestions SET status = 'declined', reply = ?, decided_at = ?, decided_by = ? "
+                              "WHERE id = ? AND status IN ('suggested', 'added')",
+                              (reply, now(), by, suggestion_id)).rowcount == 1
+
+    def link_suggestion(self, suggestion_id: int, model_slug: str, reply: str, by: str) -> bool:
+        with self.tx() as db:
+            m = db.execute("SELECT id FROM models WHERE slug = ?", (model_slug,)).fetchone()
+            if m is None:
+                return False
+            return db.execute("UPDATE suggestions SET status = 'added', model_id = ?, reply = ?, decided_at = ?, "
+                              "decided_by = ? WHERE id = ? AND status = 'suggested'",
+                              (m["id"], reply, now(), by, suggestion_id)).rowcount == 1
+
+    def promote_suggestion(self, suggestion_id: int, catalog_slugs: set[str]) -> int | None:
+        """Moves an added suggestion on once its model is in the catalog: to a request (when it asked
+        for a quantity) or to available. Returns the new request's id (0 for available), or None when
+        nothing changed, so a caller announces each suggestion once."""
+        with self.tx() as db:
+            s = db.execute("SELECT s.*, m.slug FROM suggestions s JOIN models m ON m.id = s.model_id "
+                           "WHERE s.id = ? AND s.status = 'added'", (suggestion_id,)).fetchone()
+            if s is None or s["slug"] not in catalog_slugs:
+                return None
+            if s["qty"] <= 0:
+                db.execute("UPDATE suggestions SET status = 'available' WHERE id = ?", (suggestion_id,))
+                return 0
+            due = s["due"] or dt.date.today().isoformat()
+            notes = f"From suggestion #{suggestion_id}" + (f": {s['description']}" if s["description"] else "")
+            rid = db.execute("INSERT INTO requests (requester_id, due, notes, created_at) VALUES (?, ?, ?, ?)",
+                             (s["requester_id"], due, notes[:1000], now())).lastrowid
+            db.execute("INSERT INTO request_items (request_id, model_id, qty) VALUES (?, ?, ?)",
+                       (rid, s["model_id"], s["qty"]))
+            db.execute("UPDATE suggestions SET status = 'requested', request_id = ? WHERE id = ?", (rid, suggestion_id))
+            return rid

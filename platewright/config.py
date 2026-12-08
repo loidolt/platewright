@@ -45,6 +45,14 @@ class Settings:
     data_dir: str
     seed_file: str
     webhook_secret: str = ""
+    # Outgoing mail for the request portal's sign-in links. No host = the portal is off
+    # (in development, links go to the log instead).
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    dev: bool = False
 
     @property
     def bambuddy_origin(self) -> str:
@@ -61,6 +69,10 @@ class Settings:
     @property
     def sign_in_configured(self) -> bool:
         return bool(self.client_id and self.client_secret)
+
+    @property
+    def mail_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
 
 
 def load() -> Settings:
@@ -95,4 +107,10 @@ def load() -> Settings:
         seed_file=os.environ.get("PLATEWRIGHT_SEED_FILE", ""),
         # Bearer secret of the Bambuddy webhook provider that nudges a sync (empty = no webhook).
         webhook_secret=os.environ.get("PLATEWRIGHT_WEBHOOK_SECRET", "").strip(),
+        smtp_host=os.environ.get("PLATEWRIGHT_SMTP_HOST", "").strip(),
+        smtp_port=int(os.environ.get("PLATEWRIGHT_SMTP_PORT") or "465"),
+        smtp_user=os.environ.get("PLATEWRIGHT_SMTP_USER", "").strip(),
+        smtp_password=os.environ.get("PLATEWRIGHT_SMTP_PASSWORD", ""),
+        smtp_from=os.environ.get("PLATEWRIGHT_SMTP_FROM", "").strip(),
+        dev=dev,
     )

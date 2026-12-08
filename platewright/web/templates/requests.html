@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty, request_status %}
+{% block title %}Requests · Platewright{% endblock %}
+{% block content %}
+{% call page_head("Requests", "clipboard-list", "What requesters asked for through the request page. Accepting one makes it an order on Demand.", back=("/demand", "Demand")) %}
+  {% if role == "admin" %}<a class="btn" href="/settings/requesters">{{ icon("user") }} Requesters</a>{% endif %}
+{% endcall %}
+
+{% if not mail_ready %}
+<div class="banner warn mb">{{ icon("circle-alert") }}<p>Outgoing mail isn't set up, so nobody can sign in to the request page. Set the <code>PLATEWRIGHT_SMTP_*</code> variables.</p></div>
+{% endif %}
+
+{% if suggested %}
+<section class="card mb">
+  <h2 class="card-title">{{ icon("send") }} Model suggestions</h2>
+  <ul class="list mt">
+  {% for sg, prog in suggested %}
+    <li><a class="item item-link" href="/suggestions/{{ sg.id }}">
+      <span class="item-title">{{ sg.title or sg.mw_title or sg.model_name or sg.url }} <span class="muted">· {{ sg.requester_org or sg.requester_name }}</span></span>
+      <span class="row">{% if sg.qty %}<span class="help">{{ sg.qty }} {{ settings.unit(sg.qty) }}</span>{% endif %}{{ request_status(prog) }}</span>
+    </a></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if not rows %}
+<section class="card">
+  {% call empty("clipboard-list", "No requests yet", "Requests sent through the request page show up here." if requesters else "Add requesters first: the people who may ask for parts.") %}
+    {% if role == "admin" and not requesters %}<a class="btn btn-primary" href="/settings/requesters">{{ icon("plus") }} Add Requesters</a>{% endif %}
+  {% endcall %}
+</section>
+{% else %}
+<section class="card">
+  <ul class="list">
+  {% for q, prog in rows %}
+    <li><a class="item item-link" href="/requests/{{ q.id }}">
+      <span class="item-title">#{{ q.id }} · {{ q.requester_org or q.requester_name }}{% if q.requester_org %} <span class="muted">({{ q.requester_name }})</span>{% endif %}</span>
+      <span class="row"><span class="help">{{ q.total }} {{ settings.unit(q.total) }} by {{ q.due | fmt_date }}</span>{{ request_status(prog) }}</span>
+    </a></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

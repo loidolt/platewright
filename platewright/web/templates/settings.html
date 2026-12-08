@@ -117,6 +117,13 @@
       </div>
     </form>
 
+    <section class="card stack" id="requesters">
+      <h2 class="card-title">Request Page</h2>
+      <p class="secondary">People without a Bambuddy account can ask for {{ settings.unit() }} and follow progress. You accept each request before it counts.</p>
+      <div class="actions"><a class="btn btn-sm" href="/settings/requesters">{{ icon("user") }} Requesters</a>
+        <a class="btn btn-sm btn-ghost" href="/requests">{{ icon("send") }} Requests</a></div>
+    </section>
+
     <section class="card stack" id="bambuddy">
       <h2 class="card-title">Bambuddy</h2>
       <div id="sync">{% include "_sync.html" %}</div>

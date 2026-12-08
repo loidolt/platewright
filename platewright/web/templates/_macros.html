@@ -86,3 +86,18 @@
 {%- elif p.at_risk -%}{{ pill("bad", "At risk", "triangle-alert") }}
 {%- else -%}{{ pill("info", "On track", "clock") }}{%- endif -%}
 {%- endmacro %}
+
+{# A request's stage, for the request portal and the operator's request pages. #}
+{% macro request_status(prog) -%}
+{%- set look = {"waiting": ("warn", "clock"), "declined": ("bad", "circle-x"), "cancelled": ("", "ban"),
+                "accepted": ("info", "check"), "printing": ("info", "printer"), "ready": ("good", "package"),
+                "delivered": ("good", "truck")}[prog.stage] -%}
+{{ pill(look[0], prog.label, look[1]) }}
+{%- endmacro %}
+
+{# What a request holds, in a few words: "300 Nunu, 20 Star and 2 more". #}
+{% macro request_summary(items, models) -%}
+{%- set names = [] -%}
+{%- for slug, n in items.items() -%}{%- if loop.index <= 2 -%}{%- set _ = names.append(n ~ " " ~ (models[slug].name if slug in models else slug)) -%}{%- endif -%}{%- endfor -%}
+{{ names | join(", ") }}{% if items | length > 2 %} and {{ items | length - 2 }} more{% endif %}
+{%- endmacro %}

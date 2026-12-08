@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, empty, field, pill %}
+{% block title %}Requesters · Platewright{% endblock %}
+{% block content %}
+{% call page_head("Requesters", "user", "People without a Bambuddy account who may ask for " ~ settings.unit() ~ " on the request page. They sign in with a link sent by email.", back=("/settings", "Settings")) %}
+  <a class="btn" href="/requests">{{ icon("clipboard-list") }} Requests</a>
+{% endcall %}
+
+<div class="cols">
+  <div class="stack-lg">
+    <section class="card stack">
+      <h2 class="card-title">Request page</h2>
+      {% if mail_configured %}
+      <p>Send requesters this address: <a href="{{ portal_url }}" target="_blank" rel="noopener"><strong>{{ portal_url }}</strong></a></p>
+      {% elif mail_ready %}
+      <div class="banner info">{{ icon("info") }}<p>Development: sign-in links go to the server log instead of email. The request page is at <a href="{{ portal_url }}" target="_blank" rel="noopener">{{ portal_url }}</a>.</p></div>
+      {% else %}
+      <div class="banner warn">{{ icon("circle-alert") }}<p>Outgoing mail isn't set up, so nobody can sign in yet. Set <code>PLATEWRIGHT_SMTP_HOST</code>, <code>_PORT</code>, <code>_USER</code>, <code>_PASSWORD</code> and <code>_FROM</code>.</p></div>
+      {% endif %}
+      <p class="small secondary">The catalog shows {{ catalog | length }} model{{ "" if catalog | length == 1 else "s" }}: those that passed a test print, may be handed out, and are on an active plate.</p>
+    </section>
+
+    <form method="post" action="/settings/requesters/page" class="card stack">
+      <h2 class="card-title">What Requesters See</h2>
+      <div class="form-grid">
+        {% call field("Page name", "Shown at the top of the page and at the start of every email subject.", cls="full") %}<input type="text" name="portal_title" value="{{ settings.portal_title }}" maxlength="60" required>{% endcall %}
+        {% call field("Welcome text", "A line or two on the sign-in page and the first page after it.", opt=true, cls="full") %}<textarea name="portal_intro" rows="3" maxlength="600">{{ settings.portal_intro }}</textarea>{% endcall %}
+        {% call field("Who to contact", "Name, email or phone, shown under every page and email.", opt=true, cls="full") %}<input type="text" name="portal_contact" value="{{ settings.portal_contact }}" maxlength="120">{% endcall %}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Save</button></div>
+    </form>
+
+    {% if rows %}
+    <section class="card">
+      <h2 class="card-title">On the list</h2>
+      <ul class="list mt">
+      {% for r in rows %}
+        <li class="item requester-row">
+          <form method="post" action="/settings/requesters/{{ r.id }}" class="form-grid">
+            {% call field(r.email) %}<input type="text" name="name" value="{{ r.name }}" maxlength="80" aria-label="Name">{% endcall %}
+            {% call field("Organization", opt=true) %}<input type="text" name="org" value="{{ r.org }}" maxlength="80">{% endcall %}
+            <div class="row full">
+              <label class="row small"><input type="checkbox" name="active" value="1" {% if r.active %}checked{% endif %}> May sign in</label>
+              <span class="help">{{ r.requests }} request{{ "" if r.requests == 1 else "s" }}{% if r.last_signin_at %} · last signed in {{ r.last_signin_at | fmt_when }}{% endif %}</span>
+              {% if not r.active %}{{ pill("bad", "Off", "ban") }}{% endif %}
+              <button class="btn btn-sm" type="submit">Save</button>
+            </div>
+          </form>
+        </li>
+      {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+
+  <form method="post" action="/settings/requesters" class="card stack">
+    <h2 class="card-title">{{ icon("plus") }} Add a Requester</h2>
+    <div class="form-grid">
+      {% call field("Email", cls="full") %}<input type="email" name="email" required autocomplete="off">{% endcall %}
+      {% call field("Name") %}<input type="text" name="name" maxlength="80" required>{% endcall %}
+      {% call field("Organization", opt=true) %}<input type="text" name="org" maxlength="80">{% endcall %}
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{ icon("plus") }} Add</button></div>
+  </form>
+</div>
+{% endblock %}

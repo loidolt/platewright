@@ -1,0 +1,34 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import page_head, field %}
+{% block portal %}
+{% call page_head("Suggest Something New", "", "Seen something you'd like us to make? Send us the link. We test-print new things first, so allow a few extra weeks.", back=("/request", "Your requests")) %}{% endcall %}
+
+{% if errors %}<div class="banner bad mb" role="alert">{{ icon("circle-x") }}<p>{{ errors | join(" ") }}</p></div>{% endif %}
+
+{% if full %}
+<div class="banner warn">{{ icon("circle-alert") }}<p>You have several suggestions waiting already. Please wait for a reply on those first.</p></div>
+{% else %}
+<section class="card stack mb">
+  <h2 class="card-title">How to find the link</h2>
+  <ol class="steps">
+    <li>Find it on <a href="https://makerworld.com" target="_blank" rel="noopener noreferrer">MakerWorld</a>,
+      <a href="https://www.printables.com" target="_blank" rel="noopener noreferrer">Printables</a> or
+      <a href="https://www.thingiverse.com" target="_blank" rel="noopener noreferrer">Thingiverse</a>.</li>
+    <li>Open its page and copy the address from your browser (on a phone: the Share button, then Copy).</li>
+    <li>Paste it below.</li>
+  </ol>
+</section>
+<form method="post" action="/request/suggest" class="card stack">
+  <div class="form-grid">
+    {% call field("Link", cls="full") %}
+      <input type="url" name="url" value="{{ form.get('url', '') }}" placeholder="https://makerworld.com/…" maxlength="500" inputmode="url" required>{% endcall %}
+    {% call field("What is it?", opt=true, cls="full") %}<input type="text" name="title" value="{{ form.get('title', '') }}" maxlength="120" placeholder="e.g. a small lamb">{% endcall %}
+    {% call field("Anything else?", opt=true, cls="full", help="What it's for, a color, a size.") %}<textarea name="description" rows="3" maxlength="1000">{{ form.get('description', '') }}</textarea>{% endcall %}
+    {% call field("How many would you like?", opt=true, help="Leave empty if you're only suggesting it.") %}
+      <input type="number" name="qty" min="0" max="10000" inputmode="numeric" value="{{ form.get('qty', '') }}">{% endcall %}
+    {% call field("When do you need them?", opt=true, help="Needed if you fill in how many.") %}<input type="date" name="due" min="{{ min_due }}" value="{{ form.get('due', '') }}">{% endcall %}
+  </div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">{{ icon("send") }} Send Suggestion</button></div>
+</form>
+{% endif %}
+{% endblock %}

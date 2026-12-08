@@ -29,7 +29,9 @@ def register(app: FastAPI, ctx: Ctx) -> None:
         user = ctx.user(request)
         done = [d for d in store.demands() if d["status"] == "done"]
         return ctx.page(request, "demand.html", user=user, nav="demand", plan=plan(), done=done[:20],
-                        models=ctx.models_by_slug())
+                        models=ctx.models_by_slug(), waiting=store.requests(status="requested"),
+                        waiting_suggestions=store.suggestions(status="suggested"),
+                        has_requests=bool(store.requesters()))
 
     @app.get("/demand/new", response_class=HTMLResponse)
     async def new_demand(request: Request):
